@@ -1,0 +1,21 @@
+target/
+logs/
+*.log
+*.pid
+.env
+*.env
+!.env.example
+.idea/
+*.iml
+.vscode/
+node_modules/
+frontend/dist/
+frontend/.angular/
+
+# Rapport, documents et logos : non versionnés
+docs/
+*.doc
+*.docx
+~$*
+*.pdf
+Logo-enset/
