@@ -1,0 +1,87 @@
+# Plateforme complète. Pré-requis : mvn clean package ; fichier .env contenant OPENAI_API_KEY (voir .env.example)
+name: bank-poc
+
+x-java-env: &java-env
+  CONFIG_HOST: config-service
+  EUREKA_HOST: discovery-service
+  AXON_SERVER: axon-server:8124
+
+services:
+  axon-server:
+    image: axoniq/axonserver:2025.2.14
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      JAVA_TOOL_OPTIONS: "-Xmx400m"
+    ports: ["8024:8024", "8124:8124"]
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8024/actuator/health"]
+      interval: 10s
+      retries: 30
+
+  config-service:
+    build: ./config-service
+    ports: ["8888:8888"]
+
+  discovery-service:
+    build: ./discovery-service
+    environment:
+      EUREKA_HOSTNAME: discovery-service
+    ports: ["8761:8761"]
+
+  beneficiary-service:
+    build: ./beneficiary-service
+    environment:
+      <<: *java-env
+      HOSTNAME_OVERRIDE: beneficiary-service
+    ports: ["8081:8081"]
+    depends_on:
+      axon-server: { condition: service_healthy }
+      config-service: { condition: service_healthy }
+      discovery-service: { condition: service_healthy }
+
+  transfer-service:
+    build: ./transfer-service
+    environment:
+      <<: *java-env
+      HOSTNAME_OVERRIDE: transfer-service
+    ports: ["8082:8082"]
+    depends_on:
+      axon-server: { condition: service_healthy }
+      config-service: { condition: service_healthy }
+      discovery-service: { condition: service_healthy }
+
+  gateway-service:
+    build: ./gateway-service
+    environment:
+      <<: *java-env
+      HOSTNAME_OVERRIDE: gateway-service
+    ports: ["8080:8080"]
+    depends_on:
+      config-service: { condition: service_healthy }
+      discovery-service: { condition: service_healthy }
+
+  chat-bot-service:
+    build: ./chat-bot-service
+    environment:
+      <<: *java-env
+      HOSTNAME_OVERRIDE: chat-bot-service
+      BENEFICIARY_URL: http://beneficiary-service:8081
+      TRANSFER_URL: http://transfer-service:8082
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    ports: ["8083:8083"]
+    depends_on:
+      beneficiary-service: { condition: service_healthy }
+      transfer-service: { condition: service_healthy }
+
+  frontend:
+    build: ./frontend
+    ports: ["4200:80"]
+    depends_on: [gateway-service]
+
+volumes:
+  axon-data:
+  axon-events:

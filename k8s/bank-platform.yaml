@@ -1,0 +1,217 @@
+# Déploiement Kubernetes (remplacer OWNER). Secret à créer au préalable :
+#   kubectl -n bank create secret generic openai --from-literal=api-key=<clé>
+apiVersion: v1
+kind: Namespace
+metadata: { name: bank }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: axon-server, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: axon-server } }
+  template:
+    metadata: { labels: { app: axon-server } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: axon-server
+          image: axoniq/axonserver:2025.2.14
+          ports: [{ containerPort: 8124 }, { containerPort: 8024 }]
+          env:
+            - { name: AXONIQ_AXONSERVER_STANDALONE, value: "true" }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: axon-server, namespace: bank }
+spec:
+  selector: { app: axon-server }
+  ports: [{ name: grpc, port: 8124 }, { name: http, port: 8024 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: config-service, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: config-service } }
+  template:
+    metadata: { labels: { app: config-service } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: config-service
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/config-service:latest
+          ports: [{ containerPort: 8888 }]
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8888 }, initialDelaySeconds: 20, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: config-service, namespace: bank }
+spec:
+  selector: { app: config-service }
+  ports: [{ port: 8888, targetPort: 8888 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: discovery-service, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: discovery-service } }
+  template:
+    metadata: { labels: { app: discovery-service } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: discovery-service
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/discovery-service:latest
+          ports: [{ containerPort: 8761 }]
+          env:
+            - { name: EUREKA_HOSTNAME, value: "discovery-service" }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8761 }, initialDelaySeconds: 20, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: discovery-service, namespace: bank }
+spec:
+  selector: { app: discovery-service }
+  ports: [{ port: 8761, targetPort: 8761 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: beneficiary-service, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: beneficiary-service } }
+  template:
+    metadata: { labels: { app: beneficiary-service } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: beneficiary-service
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/beneficiary-service:latest
+          ports: [{ containerPort: 8081 }]
+          env:
+            - { name: CONFIG_HOST, value: "config-service" }
+            - { name: EUREKA_HOST, value: "discovery-service" }
+            - { name: AXON_SERVER, value: "axon-server:8124" }
+            - { name: HOSTNAME_OVERRIDE, value: "beneficiary-service" }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8081 }, initialDelaySeconds: 20, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: beneficiary-service, namespace: bank }
+spec:
+  selector: { app: beneficiary-service }
+  ports: [{ port: 8081, targetPort: 8081 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: transfer-service, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: transfer-service } }
+  template:
+    metadata: { labels: { app: transfer-service } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: transfer-service
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/transfer-service:latest
+          ports: [{ containerPort: 8082 }]
+          env:
+            - { name: CONFIG_HOST, value: "config-service" }
+            - { name: EUREKA_HOST, value: "discovery-service" }
+            - { name: AXON_SERVER, value: "axon-server:8124" }
+            - { name: HOSTNAME_OVERRIDE, value: "transfer-service" }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8082 }, initialDelaySeconds: 20, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: transfer-service, namespace: bank }
+spec:
+  selector: { app: transfer-service }
+  ports: [{ port: 8082, targetPort: 8082 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: chat-bot-service, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: chat-bot-service } }
+  template:
+    metadata: { labels: { app: chat-bot-service } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: chat-bot-service
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/chat-bot-service:latest
+          ports: [{ containerPort: 8083 }]
+          env:
+            - { name: CONFIG_HOST, value: "config-service" }
+            - { name: EUREKA_HOST, value: "discovery-service" }
+            - { name: AXON_SERVER, value: "axon-server:8124" }
+            - { name: HOSTNAME_OVERRIDE, value: "chat-bot-service" }
+            - { name: BENEFICIARY_URL, value: "http://beneficiary-service:8081" }
+            - { name: TRANSFER_URL, value: "http://transfer-service:8082" }
+            - name: OPENAI_API_KEY
+              valueFrom: { secretKeyRef: { name: openai, key: api-key } }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8083 }, initialDelaySeconds: 20, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: chat-bot-service, namespace: bank }
+spec:
+  selector: { app: chat-bot-service }
+  ports: [{ port: 8083, targetPort: 8083 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gateway-service, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: gateway-service } }
+  template:
+    metadata: { labels: { app: gateway-service } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: gateway-service
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/gateway-service:latest
+          ports: [{ containerPort: 8080 }]
+          env:
+            - { name: CONFIG_HOST, value: "config-service" }
+            - { name: EUREKA_HOST, value: "discovery-service" }
+            - { name: AXON_SERVER, value: "axon-server:8124" }
+            - { name: HOSTNAME_OVERRIDE, value: "gateway-service" }
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8080 }, initialDelaySeconds: 20, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gateway-service, namespace: bank }
+spec:
+  type: LoadBalancer
+  selector: { app: gateway-service }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: frontend, namespace: bank }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: frontend } }
+  template:
+    metadata: { labels: { app: frontend } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: frontend
+          image: ghcr.io/OWNER/ouaouche-hicham-examen-sd-enset/frontend:latest
+          ports: [{ containerPort: 80 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: frontend, namespace: bank }
+spec:
+  type: LoadBalancer
+  selector: { app: frontend }
+  ports: [{ port: 80, targetPort: 80 }]

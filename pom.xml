@@ -14,7 +14,7 @@
     <artifactId>ouaouche-hicham-examen-sd-enset</artifactId>
     <version>1.0.0</version>
     <packaging>pom</packaging>
-    <name>Examen Systèmes Distribués Agentiques - Banque POC</name>
+    <name>Examen Systèmes Distribués et DevOps - Banque POC</name>
     <description>POC bancaire : micro-services CQRS / Event Sourcing (Axon), MCP, Spring Cloud</description>
 
     <modules>
