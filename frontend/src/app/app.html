@@ -1,0 +1,18 @@
+<header class="topbar">
+  <div class="brand">
+    <img src="enset-logo.webp" alt="ENSET">
+    <div>
+      <strong>ENSET Banque</strong>
+      <small>POC micro-services · CQRS · Event Sourcing · MCP</small>
+    </div>
+  </div>
+  <nav>
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Tableau de bord</a>
+    <a routerLink="/beneficiaires" routerLinkActive="active">Bénéficiaires</a>
+    <a routerLink="/virements" routerLinkActive="active">Virements</a>
+    <a routerLink="/assistant" routerLinkActive="active">Assistant IA</a>
+  </nav>
+</header>
+<main>
+  <router-outlet />
+</main>
