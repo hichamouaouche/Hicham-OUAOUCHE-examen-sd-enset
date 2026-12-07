@@ -1,0 +1,50 @@
+server:
+  port: 8080
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOrigins:
+                  - "http://localhost:4200"
+                  - "http://127.0.0.1:4200"
+                allowedMethods: "*"
+                allowedHeaders: "*"
+          discovery:
+            locator:
+              enabled: false
+          routes:
+            - id: beneficiary-service
+              uri: lb://BENEFICIARY-SERVICE
+              predicates:
+                - Path=/api/beneficiaries/**
+            - id: transfer-service
+              uri: lb://TRANSFER-SERVICE
+              predicates:
+                - Path=/api/transfers/**
+            - id: chat-bot-service
+              uri: lb://CHAT-BOT-SERVICE
+              predicates:
+                - Path=/api/chat/**
+              metadata:
+                response-timeout: 180000
+            - id: beneficiary-openapi
+              uri: lb://BENEFICIARY-SERVICE
+              predicates:
+                - Path=/docs/beneficiaries/**
+              filters:
+                - RewritePath=/docs/beneficiaries/(?<segment>.*), /${segment}
+            - id: transfer-openapi
+              uri: lb://TRANSFER-SERVICE
+              predicates:
+                - Path=/docs/transfers/**
+              filters:
+                - RewritePath=/docs/transfers/(?<segment>.*), /${segment}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
